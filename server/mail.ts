@@ -52,3 +52,48 @@ export async function sendPasswordChanged(to: string, name: string) {
   const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#FEFEFF;font-family:Helvetica,Arial,sans-serif;color:#1A1033"><table role="presentation" width="100%"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" style="max-width:520px"><tr><td style="padding:0 0 20px;font-size:22px;font-weight:800"><span>Cours</span><span style="color:#7D4FFE">Scribe</span></td></tr><tr><td style="background:#fff;border:1px solid #E7DEFF;border-radius:16px;padding:28px"><h1 style="margin:0 0 12px;font-size:20px">Ton mot de passe a été modifié</h1><p style="margin:0 0 12px;font-size:15px;line-height:1.6">${hello}</p><p style="margin:0;font-size:15px;line-height:1.6">Le mot de passe de ton compte vient d'être changé et tu as été déconnecté des autres appareils. Si ce n'est pas toi, réponds à ce message tout de suite.</p></td></tr></table></td></tr></table></body></html>`;
   await send(to, "Ton mot de passe CoursScribe a été modifié", html, `${hello}\n\nLe mot de passe de ton compte CoursScribe vient d'être modifié. Si ce n'est pas toi, réponds à ce message tout de suite.`);
 }
+
+// ---------- Réception : contact@coursscribe.com -> boîte du propriétaire ----------
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+/** Vérifie la signature Svix d'un webhook Resend. */
+export function verifyResendWebhook(raw: Buffer | string, headers: Record<string, any>): boolean {
+  const secret = process.env.RESEND_WEBHOOK_SECRET;
+  const id = String(headers["svix-id"] || ""), ts = String(headers["svix-timestamp"] || ""), sigs = String(headers["svix-signature"] || "");
+  if (!secret || !id || !ts || !sigs) return false;
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const expected = createHmac("sha256", key).update(`${id}.${ts}.${raw.toString()}`).digest();
+  return sigs.split(" ").some((s) => {
+    const b = Buffer.from(s.split(",")[1] || "", "base64");
+    return b.length === expected.length && timingSafeEqual(b, expected);
+  });
+}
+
+/** Transfère un message reçu à l'adresse du propriétaire ; « Répondre » écrit à l'expéditeur d'origine. */
+export async function forwardReceived(emailId: string) {
+  const inboundKey = process.env.RESEND_INBOUND_KEY;
+  const to = process.env.CONTACT_FORWARD_TO;
+  if (!inboundKey || !to) throw new Error("RESEND_INBOUND_KEY ou CONTACT_FORWARD_TO manquante");
+  const r = await fetch(`https://api.resend.com/emails/receiving/${emailId}`, { headers: { Authorization: `Bearer ${inboundKey}` } });
+  if (!r.ok) throw new Error(`Resend receiving ${r.status}`);
+  const m: any = await r.json();
+  const fromHeader: string = m.headers?.from || m.from || "";
+  const bare = (fromHeader.match(/<([^>]+)>/)?.[1] || m.from || "").trim();
+  const subject = String(m.subject || "(sans objet)");
+  const head = `Message reçu sur ${(m.to || []).join(", ")}\nDe : ${fromHeader}\n`;
+  const body: any = {
+    from: "CoursScribe Contact <no-reply@coursscribe.com>",
+    to: [to],
+    reply_to: bare || undefined,
+    subject: `[Contact] ${subject}`,
+    text: `${head}\n${m.text || "(version texte absente, voir la version HTML)"}`,
+    html: `<div style="font:13px Arial;color:#5b5272;border-left:3px solid #7D4FFE;padding:6px 10px;margin-bottom:16px;white-space:pre-line">${esc(head)}</div>${m.html || `<pre style="font:inherit;white-space:pre-wrap">${esc(m.text || "")}</pre>`}`,
+  };
+  const s = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!s.ok) throw new Error(`Resend send ${s.status}: ${(await s.text()).slice(0, 150)}`);
+}

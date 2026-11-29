@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import express from "express";
 import type { Server } from "node:http";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
-import { sendPasswordReset, sendPasswordChanged, mailConfigured } from "./mail";
+import { sendPasswordReset, sendPasswordChanged, mailConfigured, verifyResendWebhook, forwardReceived } from "./mail";
 import fs from "node:fs";
 import path from "node:path";
 import { storage, toCourse, toSummary } from "./storage";
@@ -380,6 +380,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   }));
 
   // ---------- Abonnement (Stripe) ----------
+  // Réception de contact@coursscribe.com (webhook Resend « email.received »)
+  app.post("/api/mail/inbound", async (req: any, res) => {
+    if (!verifyResendWebhook(req.rawBody || "", req.headers)) return res.status(401).json({ message: "signature invalide" });
+    try {
+      if (req.body?.type === "email.received" && req.body?.data?.email_id) await forwardReceived(req.body.data.email_id);
+      res.json({ ok: true });
+    } catch (e: any) {
+      logErr(`mail inbound ${e?.message}`);
+      res.status(500).json({ message: "échec" });
+    }
+  });
+
   app.post("/api/stripe/webhook", async (req: any, res) => {
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
     const raw: Buffer | undefined = Buffer.isBuffer(req.rawBody) ? req.rawBody : undefined;
