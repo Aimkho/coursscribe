@@ -3,7 +3,8 @@ import { Loader2, KeyRound, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient, setAuthToken } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/PasswordInput";
+import { ContactLink } from "@/components/ContactLink";
 import { Label } from "@/components/ui/label";
 import { BrandMark } from "@/components/AppShell";
 
@@ -72,11 +73,11 @@ export default function ResetPage({ token }: { token: string }) {
             <form onSubmit={submit} className="mt-6 space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="npw">Nouveau mot de passe</Label>
-                <Input id="npw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" required minLength={8} data-testid="input-new-password" />
+                <PasswordInput id="npw" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" required minLength={8} data-testid="input-new-password" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="npw2">Confirme le mot de passe</Label>
-                <Input id="npw2" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required minLength={8} data-testid="input-new-password2" />
+                <PasswordInput id="npw2" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required minLength={8} data-testid="input-new-password2" />
               </div>
               {error && (
                 <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>
@@ -88,6 +89,9 @@ export default function ResetPage({ token }: { token: string }) {
             </form>
           </>
         )}
+        <p className="mt-8 text-xs text-muted-foreground">
+          Un problème avec ce lien ? Écris au support : <ContactLink subject="Mot de passe : besoin d'aide" />
+        </p>
       </div>
     </div>
   );

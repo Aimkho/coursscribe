@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ContactLink } from "@/components/ContactLink";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { CalendarClock, Check, Crown, ExternalLink, Infinity as InfinityIcon, Loader2, Mic, Repeat, Sparkles, Wand2 } from "lucide-react";
@@ -229,6 +230,9 @@ export default function BillingPage() {
           <button className="mt-2 text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => navigate("/privacy")}>
             Confidentialité et données
           </button>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Une question sur un paiement ou un remboursement ? Écris au service client : <ContactLink subject="Question sur mon abonnement" />
+          </p>
         </section>
       )}
     </div>

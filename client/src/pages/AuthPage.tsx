@@ -4,6 +4,8 @@ import { Loader2, MailCheck, ArrowLeft, Mic, Sparkles, GraduationCap, Globe2 } f
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/PasswordInput";
+import { ContactLink } from "@/components/ContactLink";
 import { Label } from "@/components/ui/label";
 import { BrandMark } from "@/components/AppShell";
 import { cn } from "@/lib/utils";
@@ -138,9 +140,8 @@ export default function AuthPage() {
                   </button>
                 )}
               </div>
-              <Input
+              <PasswordInput
                 id="password"
-                type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === "register" ? "new-password" : "current-password"}
@@ -167,6 +168,9 @@ export default function AuthPage() {
               <ArrowLeft className="h-4 w-4" /> Retour à la connexion
             </button>
           )}
+          <p className="mt-8 text-xs text-muted-foreground" data-testid="auth-contact">
+            Une question, un souci de connexion ? Écris au support : <ContactLink />
+          </p>
         </div>
       </section>
     </div>

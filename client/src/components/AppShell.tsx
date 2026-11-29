@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Globe2, LogOut, Mic, LayoutGrid, ShieldCheck, Crown } from "lucide-react";
+import { Globe2, LogOut, Mic, LayoutGrid, ShieldCheck, Crown, Mail } from "lucide-react";
+import { ContactLink } from "@/components/ContactLink";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +69,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+        <p className="mx-4 mb-1 text-xs text-muted-foreground">
+          Une question ? <ContactLink label="Contacter le support" subject="Question sur CoursScribe" />
+        </p>
         <div className="m-3 rounded-xl border border-sidebar-border bg-card p-3">
           <div className="flex items-center gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
@@ -114,6 +118,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <ShieldCheck className="h-5 w-5" />
           </Link>
+          <a
+            href="mailto:contact@coursscribe.com?subject=Question%20sur%20CoursScribe"
+            className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground"
+            aria-label="Contacter le support"
+            data-testid="link-contact-mobile"
+          >
+            <Mail className="h-5 w-5" />
+          </a>
           <button onClick={logout} className="px-1 text-sm font-medium text-muted-foreground" data-testid="button-logout-mobile">
             Déconnexion
           </button>
