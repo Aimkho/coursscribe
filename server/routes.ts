@@ -1,7 +1,8 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import express from "express";
 import type { Server } from "node:http";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import { sendPasswordReset, sendPasswordChanged, mailConfigured } from "./mail";
 import fs from "node:fs";
 import path from "node:path";
 import { storage, toCourse, toSummary } from "./storage";
@@ -278,6 +279,49 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       return res.status(401).json({ message: "E-mail ou mot de passe incorrect." });
     const token = randomBytes(32).toString("hex");
     await storage.createSession(token, user.id);
+    res.json({ token, user: publicUser(user) });
+  }));
+
+  // Mot de passe oublié : réponse identique que le compte existe ou non (pas d'énumération).
+  const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+  app.post("/api/auth/forgot", h(async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const ok = { ok: true };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ message: "Adresse e-mail invalide" });
+    const user = await storage.getUserByEmail(email);
+    if (!user) return res.json(ok);
+    if (Date.now() - (await storage.lastResetAt(user.id)) < 60_000) return res.json(ok); // 1 demande par minute
+    if (!mailConfigured()) {
+      console.error("Réinitialisation demandée mais RESEND_API_KEY est absente");
+      return res.status(503).json({ message: "L'envoi d'e-mails n'est pas encore activé. Réessaie un peu plus tard." });
+    }
+    const token = randomBytes(32).toString("hex");
+    await storage.createPasswordReset(sha(token), user.id, Date.now() + 3_600_000);
+    const base = process.env.PUBLIC_URL || "https://www.coursscribe.com";
+    try {
+      await sendPasswordReset(user.email, user.name, `${base}/#/reinitialiser?token=${token}`);
+    } catch (e: any) {
+      console.error("Envoi e-mail échoué:", e.message);
+      return res.status(502).json({ message: "Le message n'a pas pu être envoyé. Réessaie dans un instant." });
+    }
+    res.json(ok);
+  }));
+  app.get("/api/auth/reset/check", h(async (req, res) => {
+    const t = String(req.query.token || "");
+    res.json({ valid: !!t && !!(await storage.peekPasswordReset(sha(t))) });
+  }));
+  app.post("/api/auth/reset", h(async (req, res) => {
+    const t = String(req.body?.token || "");
+    const pw = String(req.body?.password || "");
+    if (pw.length < 8 || pw.length > 100) return res.status(400).json({ message: "Le mot de passe doit contenir au moins 8 caractères" });
+    const uid = t ? await storage.consumePasswordReset(sha(t)) : undefined;
+    if (!uid) return res.status(400).json({ message: "Ce lien a expiré ou a déjà servi. Refais une demande." });
+    const user = await storage.getUser(uid);
+    if (!user) return res.status(400).json({ message: "Compte introuvable." });
+    await storage.setPassword(uid, hashPassword(pw));
+    sendPasswordChanged(user.email, user.name).catch(() => {});
+    const token = randomBytes(32).toString("hex");
+    await storage.createSession(token, uid);
     res.json({ token, user: publicUser(user) });
   }));
 

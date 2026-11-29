@@ -238,6 +238,29 @@ export const storage = {
     return r?.user_id;
   },
 
+  // ---------- Réinitialisation du mot de passe ----------
+  async lastResetAt(userId: number): Promise<number> {
+    const r = await one<{ t: number }>(`select max(created_at) as t from public.password_resets where user_id = $1`, [userId]);
+    return r?.t || 0;
+  },
+  async createPasswordReset(tokenHash: string, userId: number, expiresAt: number) {
+    await q(`delete from public.password_resets where expires_at < $1`, [Date.now()]);
+    await q(`insert into public.password_resets (token_hash, user_id, expires_at, created_at) values ($1, $2, $3, $4)`, [tokenHash, userId, expiresAt, Date.now()]);
+  },
+  async peekPasswordReset(tokenHash: string): Promise<number | undefined> {
+    const r = await one<{ user_id: number }>(`select user_id from public.password_resets where token_hash = $1 and expires_at > $2`, [tokenHash, Date.now()]);
+    return r?.user_id;
+  },
+  async consumePasswordReset(tokenHash: string): Promise<number | undefined> {
+    const r = await one<{ user_id: number }>(`delete from public.password_resets where token_hash = $1 and expires_at > $2 returning user_id`, [tokenHash, Date.now()]);
+    return r?.user_id;
+  },
+  async setPassword(userId: number, passwordHash: string) {
+    await q(`update public.users set password_hash = $2 where id = $1`, [userId, passwordHash]);
+    await q(`delete from public.sessions where user_id = $1`, [userId]);
+    await q(`delete from public.password_resets where user_id = $1`, [userId]);
+  },
+
   // ---------- Matières ----------
   async listSubjects(ownerId: number): Promise<Subject[]> {
     return q(

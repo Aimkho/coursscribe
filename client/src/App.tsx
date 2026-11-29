@@ -1,4 +1,4 @@
-import { Switch, Route, Router } from "wouter";
+import { Switch, Route, Router, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -12,16 +12,20 @@ import { DashboardPage, LibraryPage } from "@/pages/ListPages";
 import RecordPage from "@/pages/RecordPage";
 import CoursePage from "@/pages/CoursePage";
 import SubjectPage from "@/pages/SubjectPage";
+import ResetPage, { resetTokenFromHash } from "@/pages/ResetPage";
 import ConsentPage from "@/pages/ConsentPage";
 import PrivacyPage from "@/pages/PrivacyPage";
 import BillingPage, { QuotaDialog } from "@/pages/BillingPage";
 
 function AppRouter() {
   const { user, ready } = useAuth();
+  useLocation(); // re-render au changement de hash (lien de réinitialisation)
   if (!ready)
     return (
       <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Ouverture de ta session…</div>
     );
+  const resetToken = resetTokenFromHash();
+  if (resetToken) return <ResetPage token={resetToken} />;
   if (!user) return <AuthPage />;
   if (!user.aiConsent) return <ConsentPage />;
   return (

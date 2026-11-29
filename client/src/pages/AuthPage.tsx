@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Loader2, Mic, Sparkles, GraduationCap, Globe2 } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
+import { Loader2, MailCheck, ArrowLeft, Mic, Sparkles, GraduationCap, Globe2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,8 @@ const FEATURES = [
 
 export default function AuthPage() {
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("register");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("register");
+  const [sent, setSent] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,7 +30,10 @@ export default function AuthPage() {
     setError(null);
     setLoading(true);
     try {
-      if (mode === "register") await register(name, email, password);
+      if (mode === "forgot") {
+        await apiRequest("POST", "/api/auth/forgot", { email });
+        setSent(true);
+      } else if (mode === "register") await register(name, email, password);
       else await login(email, password);
     } catch (err: any) {
       setError(err.message);
@@ -74,12 +79,12 @@ export default function AuthPage() {
       <section className="flex items-center justify-center px-5 py-10 sm:px-10">
         <div className="cs-page w-full max-w-sm">
           <BrandMark className="mb-10 lg:hidden" />
-          <h2 className="font-display text-xl font-bold">{mode === "register" ? "Crée ton compte" : "Bon retour"}</h2>
+          <h2 className="font-display text-xl font-bold">{mode === "register" ? "Crée ton compte" : mode === "forgot" ? "Mot de passe oublié" : "Bon retour"}</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            {mode === "register" ? "Gratuit pour commencer, sans carte bancaire." : "Connecte-toi pour retrouver tes cours."}
+            {mode === "register" ? "Gratuit pour commencer, sans carte bancaire." : mode === "forgot" ? "Indique ton adresse e-mail : on t'envoie un lien pour en choisir un nouveau." : "Connecte-toi pour retrouver tes cours."}
           </p>
 
-          <div className="mt-6 grid grid-cols-2 rounded-lg bg-muted p-1" role="tablist">
+          {mode !== "forgot" && <div className="mt-6 grid grid-cols-2 rounded-lg bg-muted p-1" role="tablist">
             {(["register", "login"] as const).map((m) => (
               <button
                 key={m}
@@ -98,8 +103,20 @@ export default function AuthPage() {
                 {m === "register" ? "Inscription" : "Connexion"}
               </button>
             ))}
-          </div>
+          </div>}
 
+          {mode === "forgot" && sent ? (
+            <div className="cs-page mt-6 rounded-xl border border-primary/20 bg-primary/5 p-5" data-testid="forgot-sent">
+              <MailCheck className="h-6 w-6 text-primary" />
+              <p className="mt-3 text-sm font-semibold">Regarde ta boîte mail</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Si un compte existe avec {email}, un lien de réinitialisation vient de partir. Il est valable 1 heure. Pense à vérifier tes courriers indésirables.
+              </p>
+              <button type="button" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" onClick={() => { setMode("login"); setSent(false); }}>
+                <ArrowLeft className="h-4 w-4" /> Retour à la connexion
+              </button>
+            </div>
+          ) : (
           <form onSubmit={submit} className="mt-6 space-y-4">
             {mode === "register" && (
               <div className="space-y-1.5">
@@ -111,8 +128,16 @@ export default function AuthPage() {
               <Label htmlFor="email">Adresse e-mail</Label>
               <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required data-testid="input-email" />
             </div>
+            {mode !== "forgot" && (
             <div className="space-y-1.5">
-              <Label htmlFor="password">Mot de passe</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Mot de passe</Label>
+                {mode === "login" && (
+                  <button type="button" onClick={() => { setMode("forgot"); setError(null); }} className="text-xs font-medium text-primary hover:underline" data-testid="link-forgot">
+                    Mot de passe oublié ?
+                  </button>
+                )}
+              </div>
               <Input
                 id="password"
                 type="password"
@@ -125,6 +150,7 @@ export default function AuthPage() {
               />
               {mode === "register" && <p className="text-xs text-muted-foreground">8 caractères minimum.</p>}
             </div>
+            )}
             {error && (
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" data-testid="text-auth-error">
                 {error}
@@ -132,9 +158,15 @@ export default function AuthPage() {
             )}
             <Button type="submit" className="w-full" size="lg" disabled={loading} data-testid="button-submit-auth">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {mode === "register" ? "Créer mon compte" : "Se connecter"}
+              {mode === "register" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le lien" : "Se connecter"}
             </Button>
           </form>
+          )}
+          {mode === "forgot" && !sent && (
+            <button type="button" className="mt-5 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground" onClick={() => { setMode("login"); setError(null); }}>
+              <ArrowLeft className="h-4 w-4" /> Retour à la connexion
+            </button>
+          )}
         </div>
       </section>
     </div>
