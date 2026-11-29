@@ -6,6 +6,7 @@ import { sendPasswordReset, sendPasswordChanged, mailConfigured, verifyResendWeb
 import fs from "node:fs";
 import path from "node:path";
 import { storage, toCourse, toSummary } from "./storage";
+import { q } from "./db";
 import { registerSchema, loginSchema, courseInputSchema, coursePatchSchema, subjectInputSchema } from "@shared/schema";
 import type { User, Exam, ExamGrade } from "@shared/schema";
 import { transcribeAudio, cleanTranscript, createImport, importChunk, importStatus, importTranscribePart, finishImport, IMPORT_CHUNK, IMPORT_MAX_BYTES } from "./stt";
@@ -506,6 +507,54 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/courses/:id", auth, h(async (req, res) => {
     const row = await viewable(req, res);
     if (row) res.json(await toCourse(row, req.user!.id));
+  }));
+
+  // ---------- Partage par lien ----------
+  app.get("/api/courses/:id/share", auth, h(async (req, res) => {
+    const row = await owned(req, res);
+    if (!row) return;
+    const r = await q(`select share_token as token from public.courses where id = $1`, [row.id]);
+    res.json({ token: r[0]?.token ?? null });
+  }));
+  app.post("/api/courses/:id/share", auth, h(async (req, res) => {
+    const row = await owned(req, res);
+    if (!row) return;
+    const regenerate = !!req.body?.regenerate;
+    const cur = await q(`select share_token as token from public.courses where id = $1`, [row.id]);
+    let token: string | null = cur[0]?.token ?? null;
+    if (!token || regenerate) {
+      token = randomBytes(18).toString("base64url");
+      await q(`update public.courses set share_token = $1 where id = $2 and owner_id = $3`, [token, row.id, req.user!.id]);
+    }
+    res.json({ token });
+  }));
+  app.delete("/api/courses/:id/share", auth, h(async (req, res) => {
+    const row = await owned(req, res);
+    if (!row) return;
+    await q(`update public.courses set share_token = null where id = $1 and owner_id = $2`, [row.id, req.user!.id]);
+    res.json({ token: null });
+  }));
+  /** Consultation par lien : sans compte, lecture seule, sans transcription ni pièces jointes. */
+  app.get("/api/shared/:token", h(async (req, res) => {
+    const token = String(req.params.token || "");
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return res.status(404).json({ message: "Lien invalide ou désactivé." });
+    const r = await q(`select id from public.courses where share_token = $1`, [token]);
+    const row = r[0] ? await storage.getCourse(r[0].id) : undefined;
+    if (!row) return res.status(404).json({ message: "Lien invalide ou désactivé." });
+    const c = await toCourse(row, -1);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      ...c,
+      ownerId: 0,
+      isOwner: false,
+      transcript: "",
+      sessions: [],
+      siblings: [],
+      classExercises: null,
+      attachments: [],
+      exam: null,
+      examSets: [],
+    });
   }));
 
   app.patch("/api/courses/:id", auth, h(async (req, res) => {

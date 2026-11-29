@@ -1,4 +1,5 @@
 import { ExportDialog } from "@/components/ExportDialog";
+import { ShareDialog } from "@/components/ShareDialog";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -505,6 +506,7 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
             </Button>
           )}
           <ExportDialog course={course} exSet={currentSet("exercises")?.id} examSet={currentSet("exam")?.id} />
+          {owner && <ShareDialog course={course} />}
           {owner && (
             <>
             <Button

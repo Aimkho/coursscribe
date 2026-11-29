@@ -15,6 +15,7 @@ import SubjectPage from "@/pages/SubjectPage";
 import ResetPage, { resetTokenFromHash } from "@/pages/ResetPage";
 import ConsentPage from "@/pages/ConsentPage";
 import PrivacyPage from "@/pages/PrivacyPage";
+import SharedPage, { sharedTokenFromHash } from "@/pages/SharedPage";
 import BillingPage, { QuotaDialog } from "@/pages/BillingPage";
 
 function AppRouter() {
@@ -24,6 +25,8 @@ function AppRouter() {
     return (
       <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Ouverture de ta session…</div>
     );
+  const sharedToken = sharedTokenFromHash();
+  if (sharedToken) return <SharedPage token={sharedToken} />;
   const resetToken = resetTokenFromHash();
   if (resetToken) return <ResetPage token={resetToken} />;
   if (!user) return <AuthPage />;
