@@ -480,25 +480,26 @@ const DIFF_STYLE: Record<Exercise["difficulty"], string> = {
   difficile: "bg-[#8A0D1E]/10 text-[#8A0D1E]",
 };
 
-function ExerciseCard({ ex, n, onResult }: { ex: Exercise; n: number; onResult: (ok: boolean | null) => void }) {
-  const [choice, setChoice] = useState<number | null>(null);
-  const [bool, setBool] = useState<boolean | null>(null);
-  const [text, setText] = useState("");
-  const [revealed, setRevealed] = useState(false);
-  const auto = ex.type === "qcm" || ex.type === "vrai_faux";
-  const correct = ex.type === "qcm" ? choice === ex.answer_index : ex.type === "vrai_faux" ? bool === ex.answer_bool : null;
+const OK_BOX = "border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-500/15 dark:text-emerald-50";
+const OK_TEXT = "text-emerald-700 dark:text-emerald-300";
 
-  function check() {
-    setRevealed(true);
-    onResult(auto ? correct : null);
-  }
-  function reset() {
-    setChoice(null);
-    setBool(null);
-    setText("");
-    setRevealed(false);
-    onResult(undefined as any);
-  }
+type Ans = { choice: number | null; bool: boolean | null; text: string };
+const EMPTY_ANS: Ans = { choice: null, bool: null, text: "" };
+function isAuto(ex: Exercise) {
+  return ex.type === "qcm" || ex.type === "vrai_faux";
+}
+function isAnswered(ex: Exercise, a: Ans) {
+  return ex.type === "qcm" ? a.choice !== null : ex.type === "vrai_faux" ? a.bool !== null : a.text.trim() !== "";
+}
+function isCorrect(ex: Exercise, a: Ans) {
+  return ex.type === "qcm" ? a.choice === ex.answer_index : ex.type === "vrai_faux" ? a.bool === ex.answer_bool : false;
+}
+
+function ExerciseCard({ ex, n, ans, setAns, revealed }: { ex: Exercise; n: number; ans: Ans; setAns: (a: Ans) => void; revealed: boolean }) {
+  const { choice, bool, text } = ans;
+  const auto = isAuto(ex);
+  const answered = isAnswered(ex, ans);
+  const correct = isCorrect(ex, ans);
 
   return (
     <article className={panel} data-testid={`card-exercise-${n}`}>
@@ -507,9 +508,9 @@ function ExerciseCard({ ex, n, onResult }: { ex: Exercise; n: number; onResult: 
         <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{TYPE_LABEL[ex.type]}</span>
         <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium capitalize", DIFF_STYLE[ex.difficulty])}>{ex.difficulty}</span>
         {revealed && auto && (
-          <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-semibold", correct ? "text-primary" : "text-[#8A0D1E]")}>
+          <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-semibold", correct ? OK_TEXT : "text-[#8A0D1E]")}>
             {correct ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-            {correct ? "Bonne réponse" : "Incorrect"}
+            {correct ? "Bonne réponse" : answered ? "Incorrect" : "Sans réponse"}
           </span>
         )}
       </div>
@@ -524,13 +525,13 @@ function ExerciseCard({ ex, n, onResult }: { ex: Exercise; n: number; onResult: 
               <button
                 key={i}
                 disabled={revealed}
-                onClick={() => setChoice(i)}
+                onClick={() => setAns({ ...ans, choice: i })}
                 data-testid={`option-${n}-${i}`}
                 className={cn(
                   "flex items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm leading-6 transition-colors",
                   !revealed && choice === i && "border-primary bg-secondary/60",
                   !revealed && choice !== i && "border-border hover:border-primary/40",
-                  revealed && isAnswer && "border-primary bg-secondary",
+                  revealed && isAnswer && OK_BOX,
                   revealed && !isAnswer && choice === i && "border-[#8A0D1E]/50 bg-[#8A0D1E]/5",
                   revealed && !isAnswer && choice !== i && "border-border opacity-60",
                 )}
@@ -549,13 +550,13 @@ function ExerciseCard({ ex, n, onResult }: { ex: Exercise; n: number; onResult: 
             <button
               key={String(v)}
               disabled={revealed}
-              onClick={() => setBool(v)}
+              onClick={() => setAns({ ...ans, bool: v })}
               data-testid={`option-${n}-${v ? "vrai" : "faux"}`}
               className={cn(
                 "rounded-xl border px-4 py-3 text-sm font-semibold transition-colors",
                 !revealed && bool === v && "border-primary bg-secondary/60",
                 !revealed && bool !== v && "border-border hover:border-primary/40",
-                revealed && v === ex.answer_bool && "border-primary bg-secondary",
+                revealed && v === ex.answer_bool && OK_BOX,
                 revealed && v !== ex.answer_bool && bool === v && "border-[#8A0D1E]/50 bg-[#8A0D1E]/5",
                 revealed && v !== ex.answer_bool && bool !== v && "border-border opacity-60",
               )}
@@ -569,8 +570,8 @@ function ExerciseCard({ ex, n, onResult }: { ex: Exercise; n: number; onResult: 
       {!auto && (
         <Textarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Rédige ta réponse avant de regarder le corrigé…"
+          onChange={(e) => setAns({ ...ans, text: e.target.value })}
+          placeholder="Rédige ta réponse, tu verras le corrigé en vérifiant à la fin…"
           className={cn("mt-4 text-sm leading-6", ex.type === "cas_pratique" ? "min-h-[200px]" : "min-h-[110px]")}
           disabled={revealed}
           data-testid={`textarea-exercise-${n}`}
@@ -578,46 +579,27 @@ function ExerciseCard({ ex, n, onResult }: { ex: Exercise; n: number; onResult: 
       )}
 
       {revealed && (
-        <div className="mt-4 rounded-xl bg-muted/70 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">Corrigé</p>
+        <div className={cn("mt-4 rounded-xl p-4", auto && correct ? "border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10" : "bg-muted/70")}>
+          <p className={cn("text-xs font-semibold uppercase tracking-wider", auto && correct ? OK_TEXT : "text-primary")}>Corrigé</p>
           <p className="mt-1.5 whitespace-pre-line text-sm leading-6">{ex.model_answer}</p>
           <DataTables tables={ex.answer_tables} tone="dark" />
           {ex.explanation && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-muted-foreground">{ex.explanation}</p>}
         </div>
       )}
-
-      <div className="mt-4 flex justify-end gap-2">
-        {revealed ? (
-          <Button variant="ghost" size="sm" onClick={reset} data-testid={`button-retry-${n}`}>
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Recommencer
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            onClick={check}
-            disabled={(ex.type === "qcm" && choice === null) || (ex.type === "vrai_faux" && bool === null)}
-            data-testid={`button-check-${n}`}
-          >
-            {auto ? (
-              "Valider"
-            ) : (
-              <>
-                <Eye className="mr-1.5 h-3.5 w-3.5" /> Voir le corrigé
-              </>
-            )}
-          </Button>
-        )}
-      </div>
     </article>
   );
 }
 
 export function ExercisesView({ exercises }: { exercises: Exercises }) {
   const [filter, setFilter] = useState<"tous" | Exercise["difficulty"]>("tous");
-  const [results, setResults] = useState<Record<number, boolean | null | undefined>>({});
+  const [answers, setAnswers] = useState<Record<number, Ans>>({});
+  const [revealed, setRevealed] = useState(false);
   const list = exercises.items.map((ex, i) => ({ ex, i })).filter(({ ex }) => filter === "tous" || ex.difficulty === filter);
-  const auto = Object.values(results).filter((r) => r === true || r === false);
-  const good = auto.filter(Boolean).length;
+  const getAns = (i: number) => answers[i] ?? EMPTY_ANS;
+  const autoItems = exercises.items.map((ex, i) => ({ ex, i })).filter(({ ex }) => isAuto(ex));
+  const good = autoItems.filter(({ ex, i }) => isCorrect(ex, getAns(i))).length;
+  const answeredCount = exercises.items.filter((ex, i) => isAnswered(ex, getAns(i))).length;
+  const total = exercises.items.length;
   return (
     <div data-testid="view-exercises">
       {exercises.discipline && (
@@ -642,15 +624,45 @@ export function ExercisesView({ exercises }: { exercises: Exercises }) {
           ))}
         </div>
         <span className="text-sm text-muted-foreground" data-testid="text-exercise-score">
-          Score : <strong className="tabular-nums text-foreground">{good}</strong> / {auto.length} questions auto-corrigées
+          {revealed ? (
+            <>
+              Score : <strong className={cn("tabular-nums", OK_TEXT)}>{good}</strong> / {autoItems.length} questions auto-corrigées
+            </>
+          ) : (
+            <>
+              <strong className="tabular-nums text-foreground">{answeredCount}</strong> / {total} questions répondues
+            </>
+          )}
         </span>
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         {list.map(({ ex, i }) => (
           <div key={i} className={cn("min-w-0", (ex.type === "cas_pratique" || ex.tables?.length) && "xl:col-span-2")}>
-            <ExerciseCard ex={ex} n={i + 1} onResult={(r) => setResults((s) => ({ ...s, [i]: r }))} />
+            <ExerciseCard ex={ex} n={i + 1} ans={getAns(i)} setAns={(a) => setAnswers((s) => ({ ...s, [i]: a }))} revealed={revealed} />
           </div>
         ))}
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+        {!revealed && answeredCount < total && (
+          <span className="text-xs text-muted-foreground">Les questions sans réponse seront comptées fausses.</span>
+        )}
+        {revealed ? (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setAnswers({});
+              setRevealed(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            data-testid="button-retry-all"
+          >
+            <RotateCcw className="mr-1.5 h-4 w-4" /> Recommencer
+          </Button>
+        ) : (
+          <Button size="lg" onClick={() => setRevealed(true)} disabled={answeredCount === 0} data-testid="button-check-all">
+            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Vérifier mes réponses
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -755,14 +767,36 @@ export function ExamView({ exam, courseId, setId }: { exam: Exam; courseId: numb
                 const g = byId.get(q.id);
                 const full = g && g.points_awarded >= g.max_points;
                 return (
-                  <div key={q.id} className="rounded-xl border border-border p-4">
+                  <div key={q.id} className={cn("rounded-xl border p-4", full ? "border-emerald-500/70 bg-emerald-50/60 dark:bg-emerald-500/10" : "border-border")}>
                     <div className="flex items-start justify-between gap-3">
                       <p className="whitespace-pre-line text-sm font-medium leading-6">{q.question}</p>
-                      <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-bold tabular-nums", full ? "bg-secondary text-primary" : "bg-[#8A0D1E]/10 text-[#8A0D1E]")}>
+                      <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-bold tabular-nums", full ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" : "bg-[#8A0D1E]/10 text-[#8A0D1E]")}>
                         {g?.points_awarded ?? 0}/{q.points}
                       </span>
                     </div>
                     <DataTables tables={q.tables} />
+                    {q.type === "qcm" && q.options && (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {q.options.map((o, i) => {
+                          const isAnswer = i === q.answer_index;
+                          const mine = answers[q.id] === i;
+                          return (
+                            <div
+                              key={i}
+                              className={cn(
+                                "flex items-start gap-3 rounded-xl border px-4 py-2.5 text-sm leading-6",
+                                isAnswer && OK_BOX,
+                                !isAnswer && mine && "border-[#8A0D1E]/50 bg-[#8A0D1E]/5",
+                                !isAnswer && !mine && "border-border opacity-60",
+                              )}
+                            >
+                              <span className="font-bold">{String.fromCharCode(65 + i)}</span>
+                              <span className="min-w-0">{o}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                     {q.type !== "qcm" && answers[q.id] && (
                       <p className="mt-2 whitespace-pre-line rounded-lg bg-muted/60 px-3 py-2 text-sm leading-6 text-muted-foreground">{answers[q.id]}</p>
                     )}
