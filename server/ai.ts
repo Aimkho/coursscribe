@@ -205,6 +205,18 @@ Donne des noms réalistes et variés (ex. « Boulangerie Martin SARL », « Mme 
   return out;
 }
 
+
+export const HW_TYPES = ["qcm", "vrai_faux", "ouverte", "application", "cas_pratique"] as const;
+const HW_LABEL: Record<string, string> = { qcm: "QCM", vrai_faux: "vrai/faux", ouverte: "questions de cours", application: "exercices d'application (calculs)", cas_pratique: "cas pratiques" };
+function typesBlock(kind: "exercises" | "exam", types: string[]) {
+  const t = types.filter((x) => (HW_TYPES as readonly string[]).includes(x));
+  if (!t.length || t.length === HW_TYPES.length) return "";
+  const list = t.map((x) => HW_LABEL[x]).join(", ");
+  if (kind === "exercises")
+    return `\n\n<types_devoirs>\nLe type de devoir attendu est précisé : ${list}. Cette consigne remplace la répartition par défaut : produis uniquement des exercices de ces types (champ "type" : ${t.join(", ")}), répartis de façon équilibrée, avec 15 exercices au total (8 si la sélection ne contient que des cas pratiques et/ou des exercices d'application). Aucun exercice d'un autre type.\n</types_devoirs>`;
+  return `\n\n<types_devoirs>\nLe type de devoir attendu est précisé : ${list}. Cette consigne remplace la structure par défaut : ne crée que les parties correspondant à ces types (QCM et vrai/faux = partie QCM, où un vrai/faux est un QCM à deux options « Vrai » et « Faux » ; questions de cours = "ouverte" ; exercices d'application et cas pratiques = "cas_pratique"). Répartis les 20 points uniquement entre ces parties (total exactement 20), avec au moins 8 questions.\n</types_devoirs>`;
+}
+
 export async function generateExercises(
   meta: { title: string; subject: string; level: string },
   transcript: string,
@@ -213,6 +225,7 @@ export async function generateExercises(
   classBrief = "",
   previous: string[] = [],
   n = 1,
+  types: string[] = [],
 ) {
   const system = `${BASE_RULES}
 Mission : créer une série d'exercices progressifs sur ce cours, avec corrigés détaillés et exacts, comme le ferait le professeur de la matière.
@@ -232,7 +245,7 @@ Format JSON :
 }
 Les QCM ont 4 options, une seule correcte, à des positions variées.
 Si des exercices ont été faits en classe (bloc <exercices_classe>), au moins 2 cas pratiques en sont des variantes : même méthode, données et contexte différents.`;
-  const user = `${ctx(meta, transcript)}\n\nNotes structurées :\n${JSON.stringify(notes)}${classBrief ? `\n\n<exercices_classe>\n${classBrief}\n</exercices_classe>` : ""}${diversityBlock(previous, n, 4)}`;
+  const user = `${ctx(meta, transcript)}\n\nNotes structurées :\n${JSON.stringify(notes)}${classBrief ? `\n\n<exercices_classe>\n${classBrief}\n</exercices_classe>` : ""}${diversityBlock(previous, n, 4)}${typesBlock("exercises", types)}`;
   return askJson(system, user, 28000, "exercises", userId, { thinking: 8000, temperature: 0.8, attempts: 2, timeoutMs: 125_000 });
 }
 
@@ -244,6 +257,7 @@ export async function generateExam(
   classBrief = "",
   previous: string[] = [],
   n = 1,
+  types: string[] = [],
 ) {
   const system = `${BASE_RULES}
 Mission : créer un examen blanc complet et réaliste, noté sur 20, du type que donnerait le professeur de cette matière à ce niveau.
@@ -266,7 +280,7 @@ Format JSON :
 }
 Les ids sont uniques (q1, q2, ...). Le total des points vaut exactement 20. Le barème de chaque cas pratique détaille les points question par question.
 Si des exercices ont été faits en classe (bloc <exercices_classe>), un cas pratique reprend leur méthode avec des données nouvelles.`;
-  const user = `${ctx(meta, transcript)}\n\nNotes structurées :\n${JSON.stringify(notes)}${classBrief ? `\n\n<exercices_classe>\n${classBrief}\n</exercices_classe>` : ""}${diversityBlock(previous, n, 2)}`;
+  const user = `${ctx(meta, transcript)}\n\nNotes structurées :\n${JSON.stringify(notes)}${classBrief ? `\n\n<exercices_classe>\n${classBrief}\n</exercices_classe>` : ""}${diversityBlock(previous, n, 2)}${typesBlock("exam", types)}`;
   return askJson(system, user, 28000, "exam", userId, { thinking: 8000, temperature: 0.8, attempts: 2, timeoutMs: 125_000 });
 }
 

@@ -870,6 +870,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const key = isSet ? `${row.id}:${kind}:${req.user!.id}` : `${row.id}:${kind}`;
     if (running.has(key)) return res.status(409).json({ message: "Une génération est déjà en cours pour ce contenu." });
     running.add(key);
+    const types: string[] = Array.isArray(req.body?.types) ? req.body.types.filter((x: unknown) => typeof x === "string").slice(0, 8) : [];
     const meta = { title: row.title, subject: row.subject, level: row.level };
     try {
       const started = Date.now();
@@ -900,8 +901,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         const previous = existing.slice(-4).map((x) => previousBrief(kind, x.data));
         let data: any =
           kind === "exercises"
-            ? normalizeExercises(await generateExercises(meta, row.transcript, notes, req.user!.id, brief, previous, n))
-            : normalizeExam(await generateExam(meta, row.transcript, notes, req.user!.id, brief, previous, n));
+            ? normalizeExercises(await generateExercises(meta, row.transcript, notes, req.user!.id, brief, previous, n, types))
+            : normalizeExam(await generateExam(meta, row.transcript, notes, req.user!.id, brief, previous, n, types));
         const count = kind === "exercises" ? data.items.length : data.sections.reduce((t: number, x: any) => t + x.questions.length, 0);
         if (!count) throw new Error("série vide");
         // Relecture indépendante des corrigés (calculs, réponses), si le temps le permet.

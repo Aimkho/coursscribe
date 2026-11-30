@@ -52,6 +52,7 @@ import { ClassExercisesView } from "@/components/ClassExercises";
 import { useDocImport, DocImportProgress, docBlock, summarizeDocs } from "@/components/DocImport";
 import { DOC_ACCEPT } from "@/lib/docImport";
 import { autoAnalyze } from "./RecordPage";
+import { HomeworkTypesDialog } from "@/components/HomeworkTypesDialog";
 
 type Kind = "notes" | "class" | "sheet" | "exercises" | "exam";
 const contentOf = (c: Course, k: Kind) => (k === "class" ? c.classExercises : c[k]);
@@ -111,11 +112,24 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
 
   const owner = !!course?.isOwner && !publicView;
 
-  async function generate(kind: Kind) {
+  const [typesAsk, setTypesAsk] = useState<{ resolve: (t: string[] | null) => void } | null>(null);
+  function askTypes() {
+    return new Promise<string[] | null>((resolve) => setTypesAsk({ resolve }));
+  }
+  function answerTypes(t: string[] | null) {
+    typesAsk?.resolve(t);
+    setTypesAsk(null);
+  }
+  async function genSet(kind: Kind) {
+    const t = await askTypes();
+    if (t) generate(kind, t);
+  }
+
+  async function generate(kind: Kind, types?: string[]) {
     setPending((p) => new Set(p).add(kind));
     setGenError((e) => ({ ...e, [kind]: undefined }));
     try {
-      const res = await apiRequest("POST", `/api/courses/${id}/generate/${kind}`);
+      const res = await apiRequest("POST", `/api/courses/${id}/generate/${kind}`, types ? { types } : undefined);
       const updated: Course = await res.json();
       queryClient.setQueryData(["/api/courses", id], updated);
       if (kind === "exercises" || kind === "exam") setPicked((p) => ({ ...p, [kind]: null }));
@@ -155,11 +169,15 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
   }
 
   async function generateAll() {
+    const lat0 = queryClient.getQueryData<Course>(["/api/courses", id]) ?? course;
+    const needSets = !lat0?.exercises || !lat0?.exam;
+    const types = needSets ? await askTypes() : [];
+    if (!types) return;
     if (!course?.notes) await generate("notes");
     const latest = queryClient.getQueryData<Course>(["/api/courses", id]);
     if (!latest?.notes) return;
     if (!latest.classExercises) await generate("class");
-    await Promise.all((["sheet", "exercises", "exam"] as Kind[]).filter((k) => !latest[k as "sheet"]).map((k) => generate(k)));
+    await Promise.all((["sheet", "exercises", "exam"] as Kind[]).filter((k) => !latest[k as "sheet"]).map((k) => generate(k, types)));
   }
 
   useEffect(() => {
@@ -171,11 +189,13 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
   }, [course, owner]);
 
   async function regenerateAll() {
+    const types = await askTypes();
+    if (!types) return;
     await generate("notes");
     const latest = queryClient.getQueryData<Course>(["/api/courses", id]);
     if (!latest?.notes || latest.analysisStale) return;
     await generate("class");
-    await Promise.all((["sheet", "exercises", "exam"] as Kind[]).map((k) => generate(k)));
+    await Promise.all((["sheet", "exercises", "exam"] as Kind[]).map((k) => generate(k, types)));
   }
 
   async function patch(data: Record<string, unknown>) {
@@ -280,7 +300,7 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
               </Button>
             )}
             {words >= 40 && (
-              <Button size="sm" variant="secondary" onClick={() => generate(k)} disabled={busy} data-testid={`button-new-set-${k}`}>
+              <Button size="sm" variant="secondary" onClick={() => genSet(k)} disabled={busy} data-testid={`button-new-set-${k}`}>
                 {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}
                 {k === "exam" ? "Nouvel examen" : "Nouvelle série"}
               </Button>
@@ -397,7 +417,7 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
                 La transcription contient {words} mots : il en faut au moins 40.{owner ? " Complète-la dans l'onglet Transcription." : ""}
               </p>
             ) : (
-              <Button className="mt-6" onClick={() => generate(kind)} data-testid={`button-generate-${kind}`}>
+              <Button className="mt-6" onClick={() => (kind === "exercises" || kind === "exam" ? genSet(kind) : generate(kind))} data-testid={`button-generate-${kind}`}>
                 <Wand2 className="mr-2 h-4 w-4" /> {genError[kind] ? "Réessayer" : GEN_INFO[kind].cta}
               </Button>
             )
@@ -429,6 +449,7 @@ export default function CoursePage({ id, publicView }: { id: number; publicView?
 
   return (
     <div>
+      <HomeworkTypesDialog open={!!typesAsk} onConfirm={answerTypes} onCancel={() => answerTypes(null)} />
       <Link
         href={publicView ? "/library" : "/"}
         className="no-print mb-5 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
